@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BurnHUD — Live AI Spend &amp; Token Burn Overlay for OBS &amp; Desktop</title>
+<meta name="description" content="Zero-config OBS Browser Source & desktop floating HUD that displays your live Claude Code, OpenAI Codex, and Gemini spend on stream. 100% local, zero cookies, early bird $12 one-time." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="BurnHUD — Live AI Spend &amp; Token Burn Overlay for OBS &amp; Desktop" />
+<meta property="og:description" content="Put your live Claude Code, OpenAI Codex &amp; Gemini burn rate on stream in 10 seconds. 100% local, zero cookies, OBS transparent overlay + 1-click Burn Receipt PNG." />
+<meta property="og:url" content="https://zrn6640.github.io/burnhud/" />
+<meta property="og:image" content="https://zrn6640.github.io/burnhud/og-card.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="BurnHUD — Live AI Spend &amp; Token Burn Overlay for OBS &amp; Desktop" />
+<meta name="twitter:description" content="Zero-config xQc-style OBS Browser Source &amp; desktop floating HUD for Claude Code, Codex &amp; Gemini. 100% local, early bird $12 one-time." />
+<meta name="twitter:image" content="https://zrn6640.github.io/burnhud/og-card.png" />
+<style>
+  :root {
+    --bg: #06080c;
+    --bg-elev: #0c1018;
+    --bg-card: #101622;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --text: #f3f5f8;
+    --muted: #8b95a7;
+    --dim: #5c6678;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --crimson: #ef4444;
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* Subtle studio grid backdrop */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 35%, transparent 90%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Nav */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #ef4444, #f59e0b);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.45);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: #06080c;
+  }
+  .brand-tag {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--emerald);
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .lang-btn {
+    background: var(--bg-card);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .lang-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .nav-cta {
+    background: #f3f5f8;
+    color: #06080c;
+    text-decoration: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .nav-cta:hover { transform: translateY(-1px); opacity: 0.92; }
+
+  /* Hero */
+  .hero {
+    display: grid;
+    grid-template-columns: 1.02fr 1.18fr;
+    gap: 40px;
+    align-items: center;
+    padding: 52px 0 44px;
+  }
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; padding: 36px 0; }
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--crimson);
+    box-shadow: 0 0 10px var(--crimson);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+
+  h1 {
+    font-size: clamp(32px, 4.1vw, 50px);
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    font-weight: 800;
+    margin-bottom: 16px;
+  }
+  h1 .hl {
+    background: linear-gradient(90deg, #fbbf24 0%, #f87171 55%, #fb7185 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .sub {
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.65;
+    margin-bottom: 24px;
+    max-width: 500px;
+  }
+
+  .cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    color: #06080c;
+    border: none;
+    padding: 13px 22px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 8px 28px rgba(239, 68, 68, 0.32);
+    transition: transform 0.15s ease, filter 0.15s ease;
+    text-decoration: none;
+  }
+  .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-card);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    padding: 13px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn-secondary:hover { background: #161f30; border-color: rgba(255,255,255,0.3); }
+
+  .trust-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+
+  /* Interactive Stage */
+  .stage-shell {
+    background: var(--bg-elev);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+  }
+  .stage-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #090d14;
+    border-bottom: 1px solid var(--border);
+  }
+  .themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .theme-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .theme-btn.active {
+    background: rgba(255,255,255,0.1);
+    color: var(--text);
+    border-color: rgba(255,255,255,0.28);
+  }
+  .stage-toggles {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .mini-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #111827;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .mini-btn.on { color: var(--emerald); border-color: rgba(16,185,129,0.4); }
+
+  /* Simulated Stream Canvas */
+  .canvas-area {
+    position: relative;
+    min-height: 390px;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+      radial-gradient(circle at 80% 20%, rgba(59, 130, 246, 0.12), transparent 45%),
+      radial-gradient(circle at 15% 85%, rgba(239, 68, 68, 0.10), transparent 45%),
+      #0a0e16;
+    overflow: hidden;
+  }
+  .canvas-area.checker {
+    background-image:
+      linear-gradient(45deg, #161b26 25%, transparent 25%),
+      linear-gradient(-45deg, #161b26 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #161b26 75%),
+      linear-gradient(-45deg, transparent 75%, #161b26 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    background-color: #0e121b;
+  }
+
+  /* Fake blurred IDE / coding stream in background */
+  .bg-code {
+    position: absolute;
+    inset: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.65;
+    color: rgba(148, 163, 184, 0.22);
+    pointer-events: none;
+    user-select: none;
+    white-space: pre;
+    overflow: hidden;
+    transition: opacity 0.2s ease;
+  }
+  .canvas-area.checker .bg-code { opacity: 0; }
+
+  .obs-badge {
+    position: relative;
+    z-index: 2;
+    align-self: flex-end;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: rgba(255,255,255,0.55);
+    background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 3px 8px;
+    border-radius: 5px;
+    margin-bottom: 12px;
+  }
+
+  /* === HUD WIDGET (4 THEMES) === */
+  .hud-wrap {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex: 1;
+  }
+  .hud {
+    width: 368px;
+    max-width: 100%;
+    border-radius: 14px;
+    padding: 18px 20px;
+    transition: all 0.25s cubic-bezier(.2,.8,.2,1);
+    font-variant-numeric: tabular-nums;
+    position: relative;
+  }
+
+  /* Theme 1: Streamer Dark (xQc inspired) */
+  .hud.theme-xqc {
+    background: rgba(9, 11, 16, 0.94);
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  /* Theme 2: Cyber HUD */
+  .hud.theme-cyber {
+    background: linear-gradient(155deg, rgba(8, 16, 28, 0.94), rgba(16, 8, 28, 0.94));
+    border: 1.5px solid rgba(34, 211, 238, 0.55);
+    box-shadow: 0 0 32px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(34, 211, 238, 0.07);
+    border-radius: 6px;
+  }
+  .hud.theme-cyber .hud-total { color: #22d3ee; text-shadow: 0 0 18px rgba(34,211,238,0.55); }
+  /* Theme 3: CRT Terminal */
+  .hud.theme-crt {
+    background: #030b04;
+    border: 1.5px solid #22c55e;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    box-shadow: 0 0 28px rgba(34, 197, 94, 0.22), inset 0 0 30px rgba(34, 197, 94, 0.08);
+  }
+  .hud.theme-crt * { color: #4ade80 !important; font-family: var(--font-mono) !important; }
+  .hud.theme-crt .bar-fill { background: #22c55e !important; }
+  /* Theme 4: macOS Liquid Glass */
+  .hud.theme-glass {
+    background: linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05));
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 20px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.3);
+  }
+
+  /* Spike Alert State */
+  .hud.alerting {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35), 0 0 42px rgba(239, 68, 68, 0.55) !important;
+    animation: shake 0.36s ease;
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    50% { transform: translateX(4px); }
+    75% { transform: translateX(-2px); }
+  }
+
+  .hud-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .hud-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .swarm-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+
+  .hud-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+  }
+  .hud-total-label {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .hud-total {
+    font-family: var(--font-mono);
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #ffffff;
+  }
+
+  .hud-rate-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    padding: 7px 10px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  .rate-hot { color: #fbbf24; font-weight: 700; }
+
+  .spark-wrap {
+    height: 30px;
+    margin-bottom: 12px;
+  }
+  .spark-wrap svg { width: 100%; height: 100%; display: block; }
+
+  .prov-list { display: flex; flex-direction: column; gap: 8px; }
+  .prov-item { display: flex; flex-direction: column; gap: 4px; }
+  .prov-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .prov-name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot-claude { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.6); }
+  .dot-codex { background: #10b981; box-shadow: 0 0 8px rgba(16,185,129,0.6); }
+  .dot-gemini { background: #3b82f6; box-shadow: 0 0 8px rgba(59,130,246,0.6); }
+  .prov-val { font-family: var(--font-mono); font-weight: 700; font-size: 12px; }
+  .bar-bg {
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.08);
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+
+  .alert-banner {
+    margin-top: 12px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    color: #fca5a5;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .hud.alerting .alert-banner { display: flex; }
+
+  /* Action Toolbar under Stage */
+  .stage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px;
+    background: #090d14;
+    border-top: 1px solid var(--border);
+    align-items: center;
+    justify-content: space-between;
+  }
+  .act-group { display: flex; flex-wrap: wrap; gap: 8px; }
+  .act-btn {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: #121926;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .act-btn:hover { background: #1a2436; }
+  .act-btn.spike {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #fca5a5;
+  }
+  .act-btn.spike:hover { background: rgba(239, 68, 68, 0.26); }
+  .act-btn.card-dl {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+
+  /* Sections */
+  section { padding: 48px 0; border-top: 1px solid var(--border); }
+  .sec-title {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    margin-bottom: 8px;
+  }
+  .sec-sub { color: var(--muted); font-size: 15px; margin-bottom: 28px; }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  @media (max-width: 820px) { .grid-3 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+  }
+  .card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    margin-bottom: 14px;
+  }
+  .card h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  .card p { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+  /* Pricing */
+  .pricing-box {
+    max-width: 680px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #111827 0%, #0b0f18 100%);
+    border: 1.5px solid rgba(245, 158, 11, 0.42);
+    border-radius: 18px;
+    padding: 32px;
+    text-align: center;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.5);
+  }
+  .price-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
+    margin: 14px 0 8px;
+  }
+  .price-now { font-family: var(--font-mono); font-size: 46px; font-weight: 800; color: #fff; }
+  .price-old { font-family: var(--font-mono); font-size: 20px; color: var(--dim); text-decoration: line-through; }
+  .price-note { font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+  .feat-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 18px;
+    text-align: left;
+    max-width: 500px;
+    margin: 0 auto 24px;
+    font-size: 13.5px;
+    color: #d1d7e0;
+  }
+  @media (max-width: 600px) { .feat-list { grid-template-columns: 1fr; } }
+
+  .waitlist-form {
+    display: flex;
+    gap: 10px;
+    max-width: 460px;
+    margin: 0 auto;
+  }
+  @media (max-width: 520px) { .waitlist-form { flex-direction: column; } }
+  .waitlist-form input {
+    flex: 1;
+    background: #06080c;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    outline: none;
+  }
+  .waitlist-form input:focus { border-color: var(--amber); }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #111827;
+    border: 1px solid rgba(16,185,129,0.5);
+    color: #ecfdf5;
+    padding: 11px 16px;
+    border-radius: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.6);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.2s ease;
+    pointer-events: none;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  footer {
+    padding: 28px 0 40px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--dim);
+    font-family: var(--font-mono);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="brand">
+      <div class="brand-mark">$</div>
+      <span>BurnHUD</span>
+      <span class="brand-tag">OBS + DESKTOP</span>
+    </div>
+    <div class="nav-right">
+      <button class="lang-btn" id="langToggle">中文 / EN</button>
+      <a class="nav-cta" href="#early-bird" data-i18n="nav_cta">Early Bird $12</a>
+    </div>
+  </nav>
+
+  <main class="hero">
+    <div>
+      <div class="eyebrow">
+        <span class="live-dot"></span>
+        <span data-i18n="eyebrow">BUILT FOR VIBE CODING STREAMS &amp; AI CREATORS</span>
+      </div>
+      <h1 data-i18n="hero_title">Put your live <span class="hl">AI burn rate</span> on stream in 10 seconds.</h1>
+      <p class="sub" data-i18n="hero_sub">
+        Zero-config OBS Browser Source &amp; floating desktop HUD for Claude Code, OpenAI Codex, and Gemini CLI. Stop hacking Node scripts &amp; CSS — paste one URL and let chat watch your tokens burn in real time.
+      </p>
+      <div class="cta-row">
+        <a class="btn-primary" href="#early-bird" data-i18n="cta_main">⚡ Lock Early Bird — $12 One-Time</a>
+        <button class="btn-secondary" id="heroCardBtn" data-i18n="cta_card">📸 Export Sample Burn Card</button>
+      </div>
+      <div class="trust-pills">
+        <span class="pill" data-i18n="pill1">✓ 100% Local Log Parse</span>
+        <span class="pill" data-i18n="pill2">✓ Zero Cookies / Zero API Keys</span>
+        <span class="pill" data-i18n="pill3">✓ OBS Transparent Overlay</span>
+        <span class="pill" data-i18n="pill4">✓ macOS &amp; Windows</span>
+      </div>
+    </div>
+
+    <!-- Interactive Broadcast Studio Sandbox -->
+    <div class="stage-shell">
+      <div class="stage-bar">
+        <div class="themes" id="themeBar">
+          <button class="theme-btn active" data-theme="xqc">Streamer Dark</button>
+          <button class="theme-btn" data-theme="cyber">Cyber HUD</button>
+          <button class="theme-btn" data-theme="crt">CRT Terminal</button>
+          <button class="theme-btn" data-theme="glass">Liquid Glass</button>
+        </div>
+        <div class="stage-toggles">
+          <button class="mini-btn" id="bgToggle" data-i18n="btn_transparent">OBS Alpha</button>
+          <button class="mini-btn on" id="soundToggle">🔊 SFX</button>
+        </div>
+      </div>
+
+      <div class="canvas-area" id="canvasArea">
+        <div class="bg-code" aria-hidden="true">$ codex --model gpt-6.3-astra --swarm 6 "rebuild combat physics &amp; shader pipeline"
+[swarm-1] Reading src/engine/physics.rs (48,210 tokens cached)
+[swarm-2] Patching Unreal MCP bridge -&gt; 14 files changed
+[claude-opus-5.5] Running visual verification on viewport_frame_042.png...
+[swarm-4] Re-rendering fluid reflections (128 samples, 14.2k tok/s)
+[codex] Warning: high token velocity detected (+$4.20/min)
+[gemini] Reviewing 3D scene bounds + audio sync... OK</div>
+
+        <div class="obs-badge" id="obsUrlBadge">OBS SOURCE: http://localhost:4319/overlay?theme=xqc</div>
+
+        <div class="hud-wrap">
+          <div class="hud theme-xqc" id="hudWidget">
+            <div class="hud-head">
+              <div class="hud-title">
+                <span class="live-dot"></span>
+                <span>AI USAGE · LIVE</span>
+              </div>
+              <span class="swarm-pill" id="swarmCount">6 AGENTS ACTIVE</span>
+            </div>
+
+            <div class="hud-total-row">
+              <span class="hud-total-label">TOTAL SPENT</span>
+              <span class="hud-total" id="totalSpent">$8,763.20</span>
+            </div>
+
+            <div class="hud-rate-row">
+              <span>BURN RATE</span>
+              <span class="rate-hot" id="burnRate">🔥 $42.80/hr · 14.2k tok/s</span>
+            </div>
+
+            <div class="spark-wrap">
+              <svg viewBox="0 0 320 30" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path id="sparkArea" d="" fill="url(#sg)"/>
+                <path id="sparkLine" d="" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <div class="prov-list">
+              <div class="prov-item">
+                <div class="prov-top">
+                  <span class="prov-name"><span class="dot dot-claude"></span>Claude Code</span>
+                  <span class="prov-val" id="valClaude">$8,231.20</span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill" id="barClaude" style="width:91%;background:#f59e0b;"></div></div>
+              </div>
+              <div class="prov-item">
+                <div class="prov-top">
+                  <span class="prov-name"><span class="dot dot-codex"></span>OpenAI Codex</span>
+                  <span class="prov-val" id="valCodex">$482.75</span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill" id="barCodex" style="width:24%;background:#10b981;"></div></div>
+              </div>
+              <div class="prov-item">
+                <div class="prov-top">
+                  <span class="prov-name"><span class="dot dot-gemini"></span>Gemini CLI</span>
+                  <span class="prov-val" id="valGemini">$49.25</span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill" id="barGemini" style="width:9%;background:#3b82f6;"></div></div>
+              </div>
+            </div>
+
+            <div class="alert-banner" id="alertBanner">
+              <span>🚨 SWARM SPIKE! +$50 BURNED</span>
+              <span>+$50.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-actions">
+        <div class="act-group">
+          <button class="act-btn spike" id="spikeBtn" data-i18n="btn_spike">⚡ Simulate Swarm Spike (+$50)</button>
+          <button class="act-btn" id="copyObsBtn" data-i18n="btn_copy_obs">📋 Copy OBS URL</button>
+        </div>
+        <button class="act-btn card-dl" id="dlCardBtn" data-i18n="btn_dl_card">📸 Download Burn Card PNG</button>
+      </div>
+    </div>
+  </main>
+
+  <section>
+    <h2 class="sec-title" data-i18n="why_title">Why pay $12 when menu-bar trackers are free?</h2>
+    <p class="sec-sub" data-i18n="why_sub">CodexBar &amp; ccusage are awesome for your private menu bar. BurnHUD is built for the screen everyone else watches.</p>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-icon">🎥</div>
+        <h3 data-i18n="f1_t">10-Second OBS Browser Source</h3>
+        <p data-i18n="f1_d">Auto-reads local Claude Code, Codex &amp; Gemini logs with zero cookies or API keys. Paste one localhost URL into OBS — crisp transparent overlay, zero coding.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🚨</div>
+        <h3 data-i18n="f2_t">Built-in Stream Drama &amp; Alerts</h3>
+        <p data-i18n="f2_d">4 broadcast-grade skins (including Streamer Dark &amp; Liquid Glass), rolling dollar odometer, live $/hr velocity, and customizable sound alerts when an agent loop spikes spend.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🧾</div>
+        <h3 data-i18n="f3_t">1-Click Viral Burn Receipts</h3>
+        <p data-i18n="f3_d">End your coding session or livestream with a studio-grade PNG "Daily AI Burn Card" ready for X, Reddit, or YouTube thumbnails in one click.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="early-bird">
+    <div class="pricing-box">
+      <div class="eyebrow" style="margin-bottom:10px;">
+        <span class="live-dot"></span>
+        <span data-i18n="p_badge">FIRST 100 CREATORS · EARLY BIRD</span>
+      </div>
+      <h2 class="sec-title" style="margin-bottom:4px;" data-i18n="p_title">Pay once. Stream forever.</h2>
+      <div class="price-line">
+        <span class="price-now" data-i18n="p_now">$12</span>
+        <span class="price-old" data-i18n="p_old">$19</span>
+      </div>
+      <p class="price-note" data-i18n="p_note">One-time license · No subscription · 100% local app (macOS &amp; Windows)</p>
+
+      <div class="feat-list">
+        <div data-i18n="pf1">✓ Claude Code, Codex &amp; Gemini CLI</div>
+        <div data-i18n="pf2">✓ OBS Browser Source + Desktop Float</div>
+        <div data-i18n="pf3">✓ All 4 Broadcast Skins + Custom CSS</div>
+        <div data-i18n="pf4">✓ Spend Spike Sound &amp; Visual Alerts</div>
+        <div data-i18n="pf5">✓ 1-Click Shareable Burn Card PNG</div>
+        <div data-i18n="pf6">✓ Lifetime v1 Updates &amp; 14-Day Refund</div>
+      </div>
+
+      <form class="waitlist-form" id="waitlistForm">
+        <input type="email" id="emailInput" required placeholder="you@domain.com" data-i18n-ph="email_ph" />
+        <button type="submit" class="btn-primary" style="justify-content:center;" data-i18n="p_btn">Reserve $12 Early Bird →</button>
+      </form>
+      <p id="formHint" style="font-size:12px;color:var(--dim);margin-top:12px;font-family:var(--font-mono);" data-i18n="p_hint">
+        Ships in 5 days · Instant early-bird link &amp; license key sent to your inbox.
+      </p>
+    </div>
+  </section>
+
+  <footer>
+    <span>BurnHUD · Built for AI Builders &amp; Streamers</span>
+    <span>Local-first · Zero telemetry · macOS &amp; Windows</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+<canvas id="exportCanvas" width="1200" height="675" style="display:none;"></canvas>
+
+<script>
+// === OWNER QUICK CONFIG (paste your Gumroad / LemonSqueezy / Tally URL when deploying!) ===
+const CONFIG = {
+  checkoutUrl: "", // e.g. "https://yourname.gumroad.com/l/burnhud"
+  waitlistEndpoint: "", // optional Formspree / Tally endpoint
+  githubWaitlistRepo: "zrn6640/burnhud" // fallback: opens pre-filled Early Bird reservation issue
+};
+
+// === Bilingual Dictionary ===
+const I18N = {
+  en: {
+    nav_cta: "Early Bird $12",
+    eyebrow: "BUILT FOR VIBE CODING STREAMS & AI CREATORS",
+    hero_title: 'Put your live <span class="hl">AI burn rate</span> on stream in 10 seconds.',
+    hero_sub: "Zero-config OBS Browser Source & floating desktop HUD for Claude Code, OpenAI Codex, and Gemini CLI. Stop hacking Node scripts & CSS — paste one URL and let chat watch your tokens burn in real time.",
+    cta_main: "⚡ Lock Early Bird — $12 One-Time",
+    cta_card: "📸 Export Sample Burn Card",
+    pill1: "✓ 100% Local Log Parse",
+    pill2: "✓ Zero Cookies / Zero API Keys",
+    pill3: "✓ OBS Transparent Overlay",
+    pill4: "✓ macOS & Windows",
+    btn_transparent: "OBS Alpha",
+    btn_spike: "⚡ Simulate Swarm Spike (+$50)",
+    btn_copy_obs: "📋 Copy OBS URL",
+    btn_dl_card: "📸 Download Burn Card PNG",
+    why_title: "Why pay $12 when menu-bar trackers are free?",
+    why_sub: "CodexBar & ccusage are awesome for your private menu bar. BurnHUD is built for the screen everyone else watches.",
+    f1_t: "10-Second OBS Browser Source",
+    f1_d: "Auto-reads local Claude Code, Codex & Gemini logs with zero cookies or API keys. Paste one localhost URL into OBS — crisp transparent overlay, zero coding.",
+    f2_t: "Built-in Stream Drama & Alerts",
+    f2_d: "4 broadcast-grade skins (including Streamer Dark & Liquid Glass), rolling dollar odometer, live $/hr velocity, and customizable sound alerts when an agent loop spikes spend.",
+    f3_t: "1-Click Viral Burn Receipts",
+    f3_d: 'End your coding session or livestream with a studio-grade PNG "Daily AI Burn Card" ready for X, Reddit, or YouTube thumbnails in one click.',
+    p_badge: "FIRST 100 CREATORS · EARLY BIRD",
+    p_title: "Pay once. Stream forever.",
+    p_now: "$12",
+    p_old: "$19",
+    p_note: "One-time license · No subscription · 100% local app (macOS & Windows)",
+    pf1: "✓ Claude Code, Codex & Gemini CLI",
+    pf2: "✓ OBS Browser Source + Desktop Float",
+    pf3: "✓ All 4 Broadcast Skins + Custom CSS",
+    pf4: "✓ Spend Spike Sound & Visual Alerts",
+    pf5: "✓ 1-Click Shareable Burn Card PNG",
+    pf6: "✓ Lifetime v1 Updates & 14-Day Refund",
+    email_ph: "you@domain.com",
+    p_btn: "Reserve $12 Early Bird →",
+    p_hint: "Ships in 5 days · Instant early-bird link & license key sent to your inbox."
+  },
+  zh: {
+    nav_cta: "早鸟买断 ¥49 / $12",
+    eyebrow: "专为 AI 编程直播与多 Agent 创作者打造",
+    hero_title: '10 秒给直播与录屏挂上 <span class="hl">xQc 同款 AI 烧钱仪表盘</span>',
+    hero_sub: "零配置 OBS 透明悬浮源 + 桌面置顶挂件，自动读取本地 Claude Code / OpenAI Codex / Gemini 日志。不用自己写 HTML 起本地服务，粘贴一个地址就能让观众实时围观你的 Token 燃烧速度。",
+    cta_main: "⚡ 锁定早鸟买断 — $12 / ¥49",
+    cta_card: "📸 一键导出今日烧钱战报图",
+    pill1: "✓ 纯本地日志解析",
+    pill2: "✓ 无需 Cookie 与 API Key",
+    pill3: "✓ OBS 透明悬浮源",
+    pill4: "✓ 支持 macOS & Windows",
+    btn_transparent: "透明底预览",
+    btn_spike: "⚡ 模拟蜂群烧钱爆表 (+$50)",
+    btn_copy_obs: "📋 复制 OBS 源地址",
+    btn_dl_card: "📸 下载战报 PNG 图",
+    why_title: "免费菜单栏工具那么多，为什么创作者愿为 BurnHUD 买单？",
+    why_sub: "CodexBar / ccusage 是给自己偷偷看额度的；BurnHUD 是给直播间、B站、X 观众看节目效果的。",
+    f1_t: "10 秒接入 OBS，零代码配置",
+    f1_d: "自动扫描本机 Claude Code、Codex 与 Gemini 日志，不传代码不索要密码。复制一条 localhost 链接粘进 OBS 浏览器源即可透明叠加。",
+    f2_t: "自带直播节目效果与爆表警报",
+    f2_d: "内置 4 套高颜值主播皮肤（含 xQc 同款暗黑跳表与液态玻璃），实时美元滚动、$/小时流速曲线，单次会话超额自动红框闪烁+收银音效。",
+    f3_t: "一键导出高颜值“今日烧钱战报”",
+    f3_d: "写完代码或下播后 1 秒生成高清 PNG 战报卡片，直接发 X、小红书或当视频封面，晒出今日消耗 Token 与主力模型。",
+    p_badge: "前 100 名创作者 · 早鸟买断",
+    p_title: "一次买断，永久使用",
+    p_now: "$12",
+    p_old: "$19",
+    p_note: "一次性授权（国内约 ¥49）· 无订阅月费 · 纯本地客户端",
+    pf1: "✓ 支持 Claude Code / Codex / Gemini",
+    pf2: "✓ OBS 浏览器源 + 桌面置顶悬浮窗",
+    pf3: "✓ 全部 4 套主播皮肤 + 自定义 CSS",
+    pf4: "✓ 烧钱飙升闪烁与自定义提示音效",
+    pf5: "✓ 一键导出高清分享战报卡片 PNG",
+    pf6: "✓ v1 终身更新 + 14 天无理由退款",
+    email_ph: "输入邮箱锁定早鸟名额",
+    p_btn: "锁定 $12 早鸟名额 →",
+    p_hint: "5 天内交付首个正式版 · 上线第一时间发送下载与早鸟直达链接。"
+  }
+};
+
+let lang = new URLSearchParams(location.search).get("lang") === "zh" ? "zh" : "en";
+function applyLang() {
+  const dict = I18N[lang];
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const k = el.getAttribute("data-i18n");
+    if (dict[k]) el.innerHTML = dict[k];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => {
+    const k = el.getAttribute("data-i18n-ph");
+    if (dict[k]) el.placeholder = dict[k];
+  });
+}
+applyLang();
+document.getElementById("langToggle").addEventListener("click", () => {
+  lang = lang === "en" ? "zh" : "en";
+  applyLang();
+});
+
+// === Live Telemetry Engine ===
+let claude = 8231.20;
+let codex = 482.75;
+let gemini = 49.25;
+let hourly = 42.8;
+let tokRate = 14.2;
+let agents = 6;
+let soundEnabled = true;
+let currentTheme = "xqc";
+let sparkData = [22, 28, 25, 34, 42, 38, 46, 52, 48, 56, 50, 62, 58, 65, 61, 68, 64, 72, 66, 70];
+
+function fmt(n) {
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderSpark() {
+  const w = 320, h = 30;
+  const max = Math.max(...sparkData, 100);
+  const pts = sparkData.map((v, i) => {
+    const x = (i / (sparkData.length - 1)) * w;
+    const y = h - (v / max) * (h - 4) - 2;
+    return [x, y];
+  });
+  const line = pts.map((p, i) => (i === 0 ? `M${p[0].toFixed(1)},${p[1].toFixed(1)}` : `L${p[0].toFixed(1)},${p[1].toFixed(1)}`)).join(" ");
+  const area = `${line} L${w},${h} L0,${h} Z`;
+  document.getElementById("sparkLine").setAttribute("d", line);
+  document.getElementById("sparkArea").setAttribute("d", area);
+}
+
+function renderHud() {
+  const total = claude + codex + gemini;
+  document.getElementById("totalSpent").textContent = fmt(total);
+  document.getElementById("valClaude").textContent = fmt(claude);
+  document.getElementById("valCodex").textContent = fmt(codex);
+  document.getElementById("valGemini").textContent = fmt(gemini);
+  document.getElementById("burnRate").textContent = `🔥 $${hourly.toFixed(2)}/hr · ${tokRate.toFixed(1)}k tok/s`;
+  document.getElementById("swarmCount").textContent = `${agents} AGENTS ACTIVE`;
+  const mx = Math.max(claude, codex, gemini, 1);
+  document.getElementById("barClaude").style.width = `${Math.max(6, (claude / mx) * 100).toFixed(1)}%`;
+  document.getElementById("barCodex").style.width = `${Math.max(6, (codex / mx) * 100).toFixed(1)}%`;
+  document.getElementById("barGemini").style.width = `${Math.max(6, (gemini / mx) * 100).toFixed(1)}%`;
+  renderSpark();
+}
+renderHud();
+
+// Smooth ambient tick
+setInterval(() => {
+  claude += 0.03 + Math.random() * 0.08;
+  codex += 0.01 + Math.random() * 0.04;
+  gemini += Math.random() * 0.02;
+  hourly = Math.max(24, hourly * 0.94 + (38 + Math.random() * 14) * 0.06);
+  tokRate = Math.max(6, tokRate * 0.92 + (12 + Math.random() * 6) * 0.08);
+  sparkData.push(Math.min(110, Math.max(20, sparkData[sparkData.length - 1] + (Math.random() - 0.48) * 14)));
+  sparkData.shift();
+  renderHud();
+}, 900);
+
+// WebAudio cash-register / alert SFX
+function playSpikeSfx() {
+  if (!soundEnabled) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [880, 1174.66, 1567.98];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.075);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.075);
+      gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + idx * 0.075 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.075 + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.075);
+      osc.stop(ctx.currentTime + idx * 0.075 + 0.24);
+    });
+  } catch (e) {}
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// Theme Switching
+document.querySelectorAll(".theme-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".theme-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentTheme = btn.dataset.theme;
+    const hud = document.getElementById("hudWidget");
+    hud.className = `hud theme-${currentTheme}`;
+    document.getElementById("obsUrlBadge").textContent = `OBS SOURCE: http://localhost:4319/overlay?theme=${currentTheme}`;
+  });
+});
+
+// Transparent Checkerboard Toggle
+document.getElementById("bgToggle").addEventListener("click", (e) => {
+  const c = document.getElementById("canvasArea");
+  c.classList.toggle("checker");
+  e.target.classList.toggle("on", c.classList.contains("checker"));
+});
+
+// Sound Toggle
+document.getElementById("soundToggle").addEventListener("click", (e) => {
+  soundEnabled = !soundEnabled;
+  e.target.textContent = soundEnabled ? "🔊 SFX" : "🔇 Muted";
+  e.target.classList.toggle("on", soundEnabled);
+});
+
+// Simulate Swarm Spike (+$50)
+document.getElementById("spikeBtn").addEventListener("click", () => {
+  const hud = document.getElementById("hudWidget");
+  playSpikeSfx();
+  agents = 18;
+  hourly = 168.4;
+  tokRate = 62.5;
+  let remaining = 50.0;
+  hud.classList.add("alerting");
+  const timer = setInterval(() => {
+    const step = Math.min(remaining, 3.85);
+    claude += step * 0.65;
+    codex += step * 0.30;
+    gemini += step * 0.05;
+    remaining -= step;
+    sparkData.push(100 + Math.random() * 12);
+    sparkData.shift();
+    renderHud();
+    if (remaining <= 0.01) clearInterval(timer);
+  }, 45);
+  setTimeout(() => {
+    hud.classList.remove("alerting");
+    agents = 6;
+  }, 3000);
+});
+
+// Copy OBS URL
+document.getElementById("copyObsBtn").addEventListener("click", () => {
+  const url = `http://localhost:4319/overlay?theme=${currentTheme}`;
+  navigator.clipboard?.writeText(url).catch(() => {});
+  showToast(lang === "zh" ? `已复制 OBS 源地址：${url}` : `Copied OBS URL: ${url}`);
+});
+
+// Real PNG Burn Card Exporter (1200x675)
+function exportBurnCard() {
+  const cv = document.getElementById("exportCanvas");
+  const ctx = cv.getContext("2d");
+  const W = 1200, H = 675;
+  const total = claude + codex + gemini;
+
+  // Obsidian background + subtle ambient glow
+  ctx.fillStyle = "#06080c";
+  ctx.fillRect(0, 0, W, H);
+  const g1 = ctx.createRadialGradient(980, 120, 20, 980, 120, 480);
+  g1.addColorStop(0, "rgba(239, 68, 68, 0.22)");
+  g1.addColorStop(1, "rgba(6, 8, 12, 0)");
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, W, H);
+
+  const g2 = ctx.createRadialGradient(200, 580, 20, 200, 580, 460);
+  g2.addColorStop(0, "rgba(245, 158, 11, 0.16)");
+  g2.addColorStop(1, "rgba(6, 8, 12, 0)");
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer frame
+  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(42, 42, W - 84, H - 84, 24);
+  ctx.fillStyle = "rgba(12, 16, 24, 0.92)";
+  ctx.fill();
+  ctx.stroke();
+
+  // Header
+  ctx.fillStyle = "#ef4444";
+  ctx.beginPath();
+  ctx.arc(94, 102, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = '700 20px "SF Mono", Menlo, monospace';
+  ctx.fillText("DAILY AI BURN RECEIPT  ·  LIVE SESSION", 116, 109);
+
+  ctx.fillStyle = "#10b981";
+  ctx.font = '700 18px "SF Mono", Menlo, monospace';
+  ctx.textAlign = "right";
+  ctx.fillText(new Date().toISOString().slice(0, 10) + "  ·  " + agents + " AGENTS", W - 90, 109);
+  ctx.textAlign = "left";
+
+  // Big Spend
+  ctx.fillStyle = "#8b95a7";
+  ctx.font = '600 22px "SF Mono", Menlo, monospace';
+  ctx.fillText("TOTAL SPENT", 90, 195);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 96px "SF Mono", Menlo, monospace';
+  ctx.fillText(fmt(total), 86, 294);
+
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = '700 24px "SF Mono", Menlo, monospace';
+  ctx.fillText(`🔥 Peak Burn: $${hourly.toFixed(2)}/hr   ·   ${tokRate.toFixed(1)}k tok/s   ·   42.6M Tokens`, 90, 344);
+
+  // Provider breakdown bars
+  const items = [
+    { name: "Claude Code (Opus 5.5)", val: claude, color: "#f59e0b" },
+    { name: "OpenAI Codex (GPT-6.3 Astra)", val: codex, color: "#10b981" },
+    { name: "Gemini CLI", val: gemini, color: "#3b82f6" }
+  ];
+  const mx = Math.max(...items.map(i => i.val));
+  items.forEach((it, idx) => {
+    const y = 412 + idx * 58;
+    ctx.fillStyle = it.color;
+    ctx.beginPath(); ctx.arc(98, y - 6, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText(it.name, 118, y);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 22px "SF Mono", Menlo, monospace';
+    ctx.textAlign = "right";
+    ctx.fillText(fmt(it.val), W - 90, y);
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.beginPath(); ctx.roundRect(90, y + 12, W - 180, 10, 5); ctx.fill();
+    ctx.fillStyle = it.color;
+    ctx.beginPath(); ctx.roundRect(90, y + 12, Math.max(36, (it.val / mx) * (W - 180)), 10, 5); ctx.fill();
+  });
+
+  // Footer viral watermark
+  ctx.fillStyle = "#64748b";
+  ctx.font = '600 18px "SF Mono", Menlo, monospace';
+  ctx.fillText("100% Local · Zero Cookies · OBS Browser Source Ready", 90, H - 72);
+  ctx.fillStyle = "#f59e0b";
+  ctx.textAlign = "right";
+  ctx.fillText("Tracked by BurnHUD", W - 90, H - 72);
+  ctx.textAlign = "left";
+
+  const link = document.createElement("a");
+  link.download = "burnhud-daily-receipt.png";
+  link.href = cv.toDataURL("image/png");
+  link.click();
+  showToast(lang === "zh" ? "已生成并下载高清战报图 burnhud-daily-receipt.png" : "Downloaded burnhud-daily-receipt.png!");
+}
+
+document.getElementById("dlCardBtn").addEventListener("click", exportBurnCard);
+document.getElementById("heroCardBtn").addEventListener("click", exportBurnCard);
+
+// Waitlist / Pre-order Form
+document.getElementById("waitlistForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("emailInput").value.trim();
+  if (CONFIG.checkoutUrl) {
+    window.open(CONFIG.checkoutUrl, "_blank");
+    return;
+  }
+  if (CONFIG.waitlistEndpoint) {
+    try {
+      await fetch(CONFIG.waitlistEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, lang, source: "burnhud-preview" })
+      });
+    } catch (err) {}
+    showToast(lang === "zh" ? `已登记早鸟名额：${email}` : `Early-bird spot reserved for ${email}!`);
+    document.getElementById("emailInput").value = "";
+    return;
+  }
+  if (CONFIG.githubWaitlistRepo) {
+    const title = encodeURIComponent(`[Early Bird $12] Reserve spot (${lang.toUpperCase()})`);
+    const body = encodeURIComponent(`Email / Contact: ${email}\nOS: macOS / Windows\nPrimary tools: Claude Code / Codex / Gemini\nTheme preference: ${currentTheme}\n`);
+    window.open(`https://github.com/${CONFIG.githubWaitlistRepo}/issues/new?title=${title}&body=${body}`, "_blank");
+  }
+  showToast(lang === "zh" ? `已为你打开早鸟登记页：${email}` : `Opening Early Bird reservation for ${email}!`);
+  document.getElementById("emailInput").value = "";
+});
+</script>
+</body>
+</html>
